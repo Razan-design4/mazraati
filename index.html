@@ -193,8 +193,9 @@ const APPS = {
     SEC("liked","الفيديوهات المعجب بها","👍","sessions",0,"",["المكتبة ← الفيديوهات التي أعجبتني"],"",""),
     SEC("history","السجل","🕘","once",0,"",["المكتبة ← السجل ← إدارة السجل"],"","quarter"),
     SEC("downloads","التنزيلات","⬇️","once",0,"",["المكتبة ← التنزيلات"],"","month")]},
-  snapchat:{name:"سناب",icon:"snapchat",bg:"#FFFC00",fg:"#000",plat:"iphone",url:"https://www.snapchat.com/",crop:"🌻",secs:[
+  snapchat:{name:"سناب",icon:"snapchat",bg:"#FFFC00",fg:"#000",plat:"iphone",url:"https://www.snapchat.com/",crop:"🌻",counter:"المشاهير",counterTitle:"عدد المشاهير اللي تتابعينهم",secs:[
     SECURITY(["ملفك ← ⚙️ الإعدادات","كلمة المرور، والمصادقة الثنائية","وتسجيل الدخول على الأجهزة"]),
+    SEC("celebs","المشاهير","⭐","count",20,"حسابات",["افتحي صفحة القصص (الأيقونة اللي جنب الدردشة)","روحي لقسم الاشتراكات، أو ابحثي باسم المشهور","اضغطي مطولاً على الحساب ← إلغاء الاشتراك"],"ما تذكرين ليش أضفتيه؟ ألغيه","quarter"),
     SEC("memories","الذكريات","🗂️","count",20,"صور",["اسحبي الكاميرا لفوق ← الذكريات","حددي واحذفي"],"","month"),
     SEC("eyes","My Eyes Only","🙈","sessions",0,"",["الذكريات ← My Eyes Only"],"",""),
     SEC("chats","المحادثات","💬","count",10,"محادثات",["⚙️ ← الخصوصية ← مسح المحادثات"],"","month"),
@@ -687,7 +688,7 @@ function vApp(id){
   if (d.counter){
     const c = (S.counts||{})[id]||[];
     const last = c.length ? c[c.length-1].n : null, first = c.length ? c[0].n : null;
-    h += '<h2>الرقم جنب «'+esc(d.counter)+'»</h2><div class="card row between"><div><div class="t" style="font-variant-numeric:tabular-nums">'+(last===null?'—':(c.length>1?first+' ← '+last:last))+'</div><div class="sub">'+(last===null?'اكتبي الرقم اللي تشوفينه، وينزل معك':'حدّثيه لما تخلصين جلسة')+'</div></div>'+(c.length>1&&first>last?'<span class="tag">−'+(first-last)+'</span>':'')+'<button class="link" data-act="app-count" data-app="'+id+'">حدّثي الرقم</button></div>';
+    h += '<h2>'+esc(d.counterTitle||('الرقم جنب «'+d.counter+'»'))+'</h2><div class="card row between"><div><div class="t" style="font-variant-numeric:tabular-nums">'+(last===null?'—':(c.length>1?first+' ← '+last:last))+'</div><div class="sub">'+(last===null?'اكتبي الرقم اللي تشوفينه، وينزل معك':'حدّثيه لما تخلصين جلسة')+'</div></div>'+(c.length>1&&first>last?'<span class="tag">−'+(first-last)+'</span>':'')+'<button class="link" data-act="app-count" data-app="'+id+'">حدّثي الرقم</button></div>';
   }
   const accs = accounts(id);
   const rows = []; secList(id).forEach(sec=>accs.forEach(acc=>rows.push({sec,acc,s:peek(id,acc.id,sec.id)})));
@@ -940,7 +941,7 @@ document.addEventListener("click", e => {
     case "acc": { const id=el.dataset.app, acc=app(id).accounts.find(a=>a.id===el.dataset.acc); if (acc && acc.id!=="main"){ acc.on=!acc.on; persist(); render(); toast(acc.on?"الحساب شغال، ويبدأ بالأمان":"الحساب موقوف"); } else toast("الحساب الأساسي دايماً شغال"); break; }
     case "add-task": { const id = el.dataset.app; sheetText("اسم المهمة الجديدة", "", "مثلاً: القصص المميزة", v=>{ if (!v.trim()) return; app(id).custom.push({id:"c"+uid(), name:v.trim(), emo:"⭐", track:"sessions", batch:0, unit:"", steps:[], tip:"", maint:""}); }); break; }
     case "reopen": { const id=el.dataset.app; st(id,el.dataset.acc,el.dataset.sec).state="todo"; if (app(id).status==="maint") app(id).status = Object.values(S.schedule).includes(id) ? "active" : "queue"; if (app(id).status==="queue" && !S.queue.includes(id)) S.queue.push(id); persist(); render(); break; }
-    case "app-count": { const id = el.dataset.app; sheetText("كم الرقم جنب «"+def(id).counter+"» الحين؟", "", "مثلاً 204", v=>{ const n = parseInt(String(v).replace(/[^\d]/g,""),10); if (n>=0 && !isNaN(n)){ S.counts = S.counts||{}; (S.counts[id] = S.counts[id]||[]).push({d:todayKey(), n}); } }); break; }
+    case "app-count": { const id = el.dataset.app; sheetText(def(id).counterTitle ? def(id).counterTitle+" الحين؟ (تقريباً)" : "كم الرقم جنب «"+def(id).counter+"» الحين؟", "", "مثلاً 300", v=>{ const n = parseInt(String(v).replace(/[^\d]/g,""),10); if (n>=0 && !isNaN(n)){ S.counts = S.counts||{}; (S.counts[id] = S.counts[id]||[]).push({d:todayKey(), n}); } }); break; }
     case "pw-toggle": { const id = el.dataset.app; const s = st(id,"main","security"); s.pw = !s.pw; persist();
       const open = $(".sheet"); const ctx = sheetCtx; render(); if (open && ctx && ctx.sec) sheetTask(ctx);
       toast(s.pw ? "كلمة سر "+def(id).name+" تغيّرت ✓" : "رجّعناها"); break; }
