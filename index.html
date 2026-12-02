@@ -597,13 +597,13 @@ function taskLine(t){
 function accName(t){ const a = app(t.app).accounts.find(x=>x.id===t.acc); return accounts(t.app).length>1 && a ? " · "+a.name : ""; }
 
 function vToday(){
-  const k = todayKey(), dow = new Date().getDay(), mood = S.mood[k]||"normal";
+  const k = todayKey(), dow = new Date().getDay(), mood = S.mood[k]==="tired" ? "tired" : "normal";
   const sc = scene({});
   const aiId = AI_BY_DAY[dow], aiDone = !!S.ai[k], pk = photoTarget(), phDone = !!S.photos[pk];
   let h = '<div class="scene">'+sc.svg+'<div class="greet" style="color:'+(sc.P.dark?"#fff":"#26302A")+'"><h1>'+esc(sc.P.g)+'</h1><div style="font-size:.85rem;opacity:.85">'+DAYS[dow]+'، '+fmtDay(k)+'</div></div>'
     +(streak()?'<div class="streak">🔥 '+streak()+' يوم</div>':'')+'</div>';
   h += '<h2>كيف حالك اليوم؟</h2><div class="chips" role="group" aria-label="كيف حالك">'
-    + [["active","نشيطة"],["normal","عادية"],["tired","تعبانة"]].map(([v,l])=>'<button class="chip" data-act="mood" data-v="'+v+'" aria-pressed="'+(mood===v)+'">'+l+'</button>').join("") + '</div>';
+    + [["normal","عادية"],["tired","تعبانة"]].map(([v,l])=>'<button class="chip" data-act="mood" data-v="'+v+'" aria-pressed="'+(mood===v)+'">'+l+'</button>').join("") + '</div>';
   h += '<h2>الروتين اليومي</h2><div class="list">'
     + '<button class="item" data-act="photo-today">'+icon("photos",40)+'<span class="grow"><span class="t">صور أمس</span><br><span class="sub">'+fmtDay(pk)+' من كل السنوات</span></span><span class="check '+(phDone?"on":"")+'" role="checkbox" aria-checked="'+phDone+'">'+(phDone?"✓":"")+'</span></button>';
   if (mood!=="tired") h += '<button class="item" data-act="ai-today">'+icon(aiId,40)+'<span class="grow"><span class="t">احذفي 3 محادثات</span><br><span class="sub">من '+esc(def(aiId).name)+'</span></span><span class="check '+(aiDone?"on":"")+'" role="checkbox" aria-checked="'+aiDone+'">'+(aiDone?"✓":"")+'</span></button>';
