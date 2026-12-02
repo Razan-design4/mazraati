@@ -927,7 +927,7 @@ document.addEventListener("click", e => {
       const s = st(t.app,t.acc,t.sec.id);
       if (t.kind==="maint"){ const m=maintOf(t.app,t.sec); s.nextMaint = m ? keyOf(addDays(new Date(), MAINT_DAYS[m])) : null; logDone(t,0); markTodayDone(t); persist(); closeSheet(); render(); toast("صيانة خلصت ✓ الموعد الجاي "+(s.nextMaint?fmtDay(s.nextMaint):""), true); break; }
       s.sessions = (s.sessions||0)+1; s.state = "doing";
-      if (t.sec.id!=="security"){ const a = app(t.app), key = t.acc+":"+t.sec.id; a.last = key; if (a.nextUp===key) delete a.nextUp; }
+      if (t.sec.id!=="security"){ const a = app(t.app), key = t.acc+":"+t.sec.id; if (a.nextUp===key) delete a.nextUp; else a.last = key; }
       logDone(t, t.sec.track==="count" ? batchOf(t.app,t.sec) : 0);
       markTodayDone(t);
       if (t.sec.track==="once"){ const p = finishSection(t); persist(); closeSheet(); render(); toast(p ? "تم ✓ و"+def(p).name+" أخذ يومه" : "تم ✓ "+def(t.app).crop+" طلع محصول", true); }
