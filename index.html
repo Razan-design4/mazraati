@@ -380,14 +380,23 @@ function stepsOf(id, sec){ const o = peek(id,"_cfg",sec.id); return o.steps && o
 function maintOf(id, sec){ const o = peek(id,"_cfg",sec.id); return o.maint !== undefined ? o.maint : (sec.maint||""); }
 
 // the next thing to do in an app: section by section, account by account
+// security first; then the open sections take turns, one per visit, starting after the last one worked on
+function rotation(id){
+  const accs = accounts(id), all = [];
+  secList(id).forEach(sec=>accs.forEach(acc=>all.push({app:id, acc:acc.id, sec, kind:"clean", key:acc.id+":"+sec.id})));
+  const isOpen = t => { const x = peek(id,t.acc,t.sec.id).state; return x==="todo" || x==="doing"; };
+  const secu = all.filter(t=>t.sec.id==="security" && isOpen(t));
+  const rest = all.filter(t=>t.sec.id!=="security");
+  const a = app(id); let start = 0;
+  if (a.last){ const i = rest.findIndex(t=>t.key===a.last); if (i>=0) start = i+1; }
+  const rot = rest.slice(start).concat(rest.slice(0,start)).filter(isOpen);
+  if (a.nextUp){ const j = rot.findIndex(t=>t.key===a.nextUp); if (j>0) rot.unshift(rot.splice(j,1)[0]); }
+  return secu.concat(rot);
+}
 function currentTask(id){
   const accs = accounts(id);
-  for (const sec of secList(id)){
-    for (const acc of accs){
-      const s = peek(id, acc.id, sec.id);
-      if (s.state==="todo" || s.state==="doing") return {app:id, acc:acc.id, sec, kind:"clean"};
-    }
-  }
+  const r = rotation(id);
+  if (r.length) return r[0];
   const today = todayKey();
   for (const sec of secList(id)){
     for (const acc of accs){
@@ -693,14 +702,14 @@ function vApp(id){
   const accs = accounts(id);
   const rows = []; secList(id).forEach(sec=>accs.forEach(acc=>rows.push({sec,acc,s:peek(id,acc.id,sec.id)})));
   const label = r => esc(r.sec.name)+(accs.length>1?' <span class="muted">· '+esc(r.acc.name)+'</span>':'');
-  const open = rows.filter(r=>r.s.state==="doing"||r.s.state==="todo");
+  const open = rotation(id).map(t=>({sec:t.sec, acc:app(id).accounts.find(a=>a.id===t.acc), s:peek(id,t.acc,t.sec.id)}));
   const cur = open.slice(0,1);
   const next = open.slice(1);
   const done = rows.filter(r=>r.s.state==="done");
   const hidden = rows.filter(r=>r.s.state==="hidden");
   const row = (r,tag) => '<div class="item"><span style="font-size:1.15rem" aria-hidden="true">'+r.sec.emo+'</span><button class="grow" style="text-align:right;min-height:44px" data-act="open-task" data-app="'+id+'" data-acc="'+r.acc.id+'" data-sec="'+r.sec.id+'" data-kind="clean"><span class="t">'+label(r)+'</span>'+(r.s.sessions?'<br><span class="sub">الجلسة '+(r.s.sessions+1)+'</span>':'')+'</button>'+(tag||'')+'<button class="x" style="width:40px;height:40px;background:none" data-act="sec-menu" data-app="'+id+'" data-acc="'+r.acc.id+'" data-sec="'+r.sec.id+'" aria-label="خيارات">•••</button></div>';
   if (cur.length) h += '<h2>الحين</h2><div class="list">'+cur.map(r=>row(r, r.s.sessions?'<span class="tag peach">جاري</span>':'')).join("")+'</div>';
-  if (next.length) h += '<h2>الجاية بالترتيب</h2><div class="list">'+next.map(r=>row(r)).join("")+'</div>';
+  if (next.length) h += '<h2>الجاية بالدور</h2><div class="list">'+next.map(r=>row(r)).join("")+'</div>';
   if (done.length) h += '<details class="list" style="margin-top:.8rem;padding:.2rem 1rem"><summary class="item" style="list-style:none;cursor:pointer"><span style="color:var(--leaf)">✓</span><span class="grow t">خلصت · '+done.length+'</span><span class="muted">عرض ‹</span></summary>'
      + done.map(r=>'<div class="item"><span aria-hidden="true">'+r.sec.emo+'</span><span class="grow">'+label(r)+'<br><span class="muted">'+(r.s.nextMaint?'الصيانة الجاية: '+fmtDay(r.s.nextMaint):'بدون صيانة')+'</span></span><button class="link" data-act="reopen" data-app="'+id+'" data-acc="'+r.acc.id+'" data-sec="'+r.sec.id+'">رجّعيه</button></div>').join("")+'</details>';
   if (hidden.length) h += '<details class="list" style="margin-top:.6rem;padding:.2rem 1rem"><summary class="item" style="list-style:none;cursor:pointer"><span>🙈</span><span class="grow">مخفية · '+hidden.length+'</span></summary>'
@@ -918,12 +927,13 @@ document.addEventListener("click", e => {
       const s = st(t.app,t.acc,t.sec.id);
       if (t.kind==="maint"){ const m=maintOf(t.app,t.sec); s.nextMaint = m ? keyOf(addDays(new Date(), MAINT_DAYS[m])) : null; logDone(t,0); markTodayDone(t); persist(); closeSheet(); render(); toast("صيانة خلصت ✓ الموعد الجاي "+(s.nextMaint?fmtDay(s.nextMaint):""), true); break; }
       s.sessions = (s.sessions||0)+1; s.state = "doing";
+      if (t.sec.id!=="security"){ const a = app(t.app), key = t.acc+":"+t.sec.id; a.last = key; if (a.nextUp===key) delete a.nextUp; }
       logDone(t, t.sec.track==="count" ? batchOf(t.app,t.sec) : 0);
       markTodayDone(t);
       if (t.sec.track==="once"){ const p = finishSection(t); persist(); closeSheet(); render(); toast(p ? "تم ✓ و"+def(p).name+" أخذ يومه" : "تم ✓ "+def(t.app).crop+" طلع محصول", true); }
       else { persist(); render(); sheetAsk(t); }
       break; }
-    case "ask-no": { const t = sheetCtx; closeSheet(); render(); toast("تمام، تكملين المرة الجاية من نفس المكان", true); break; }
+    case "ask-no": { const t = sheetCtx; closeSheet(); render(); toast("تمام، يرجع لك بدوره وتكملين من حيث وقفتي", true); break; }
     case "ask-yes": { const t = sheetCtx; const p = finishSection(t); persist(); closeSheet(); render(); toast(p ? "فضت 🎉 و"+def(p).name+" أخذ يومه" : "فضت 🎉 طلع لك "+def(t.app).crop, true); break; }
     case "skip": snapshot(); S.skip[k] = true; persist(); closeSheet(); render(); toast("أجّلناها، وترجع الأسبوع الجاي", true); break;
     case "unskip": delete S.skip[k]; persist(); render(); break;
@@ -945,7 +955,7 @@ document.addEventListener("click", e => {
     case "pw-toggle": { const id = el.dataset.app; const s = st(id,"main","security"); s.pw = !s.pw; persist();
       const open = $(".sheet"); const ctx = sheetCtx; render(); if (open && ctx && ctx.sec) sheetTask(ctx);
       toast(s.pw ? "كلمة سر "+def(id).name+" تغيّرت ✓" : "رجّعناها"); break; }
-    case "sec-first": { const t = sheetCtx; const order = secList(t.app).map(s=>s.id).filter(x=>x!==t.sec.id); order.splice(order[0]==="security"?1:0,0,t.sec.id); app(t.app).order = order; persist(); closeSheet(); render(); toast("صار القسم الجاي ✓"); break; }
+    case "sec-first": { const t = sheetCtx; app(t.app).nextUp = t.acc+":"+t.sec.id; persist(); closeSheet(); render(); toast("صار القسم الجاي ✓"); break; }
     case "sec-up": { const id=el.dataset.app; const order = secList(id).map(s=>s.id); const i = order.indexOf(el.dataset.sec); if (i>0){ [order[i-1],order[i]]=[order[i],order[i-1]]; app(id).order = order; persist(); render(); } break; }
     case "qup": { const id=el.dataset.arg, q=S.queue, i=q.indexOf(id); if (i>0){ [q[i-1],q[i]]=[q[i],q[i-1]]; persist(); render(); } break; }
     case "plat": platTab = el.dataset.v; render(); break;
