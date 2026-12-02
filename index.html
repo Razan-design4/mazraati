@@ -119,7 +119,7 @@ h2{font-size:.88rem;font-weight:600;color:var(--soft);margin:1.4rem 0 .55rem}
 .cal .miss{background:var(--sun);color:var(--sun-ink);font-weight:700}
 .cal .miss::after{content:"!";position:absolute;top:-5px;left:-4px;width:15px;height:15px;border-radius:50%;background:var(--peach);color:#fff;font-size:.6rem;display:flex;align-items:center;justify-content:center}
 .cal .today{background:var(--surface);box-shadow:inset 0 0 0 2px var(--peach);color:var(--peach);font-weight:700}
-.cal .empty{background:none}
+.cal span.d.empty{background:none}
 .legend{display:flex;gap:1rem;flex-wrap:wrap;font-size:.78rem;color:var(--soft);margin-top:.6rem}
 .legend i{display:inline-block;width:11px;height:11px;border-radius:3px;margin-left:.3rem;vertical-align:-1px}
 .week{display:flex;justify-content:space-between;gap:.25rem}
@@ -432,10 +432,12 @@ function logDone(t, count){
 }
 
 /* photos */
+// the daily photo task is yesterday's date, from every year
+const photoTarget = () => keyOf(addDays(new Date(),-1));
 function photoDays(){ return Object.keys(S.photos).filter(k=>S.photos[k]).length; }
 function missedDays(){
   const out=[], start=S.photoStart, t=new Date();
-  for (let i=1;i<=7;i++){
+  for (let i=2;i<=8;i++){
     const k = keyOf(addDays(t,-i));
     if (k < start) break;
     if (!S.photos[k] && !S.photoDismiss[k]) out.push(k);
@@ -444,7 +446,7 @@ function missedDays(){
 }
 function streak(){
   // consecutive days with photos done; up to 2 rest days per 7 don't break it
-  let n=0, rest=0, window=0, d=new Date();
+  let n=0, rest=0, window=0, d=addDays(new Date(),-1);
   if (!S.photos[keyOf(d)]) d = addDays(d,-1);
   for (let i=0;i<400;i++){
     const k = keyOf(d);
@@ -597,13 +599,13 @@ function accName(t){ const a = app(t.app).accounts.find(x=>x.id===t.acc); return
 function vToday(){
   const k = todayKey(), dow = new Date().getDay(), mood = S.mood[k]||"normal";
   const sc = scene({});
-  const aiId = AI_BY_DAY[dow], aiDone = !!S.ai[k], phDone = !!S.photos[k];
+  const aiId = AI_BY_DAY[dow], aiDone = !!S.ai[k], pk = photoTarget(), phDone = !!S.photos[pk];
   let h = '<div class="scene">'+sc.svg+'<div class="greet" style="color:'+(sc.P.dark?"#fff":"#26302A")+'"><h1>'+esc(sc.P.g)+'</h1><div style="font-size:.85rem;opacity:.85">'+DAYS[dow]+'، '+fmtDay(k)+'</div></div>'
     +(streak()?'<div class="streak">🔥 '+streak()+' يوم</div>':'')+'</div>';
   h += '<h2>كيف حالك اليوم؟</h2><div class="chips" role="group" aria-label="كيف حالك">'
     + [["active","نشيطة"],["normal","عادية"],["tired","تعبانة"]].map(([v,l])=>'<button class="chip" data-act="mood" data-v="'+v+'" aria-pressed="'+(mood===v)+'">'+l+'</button>').join("") + '</div>';
   h += '<h2>الروتين اليومي</h2><div class="list">'
-    + '<button class="item" data-act="photo-today">'+icon("photos",40)+'<span class="grow"><span class="t">صور اليوم</span><br><span class="sub">'+fmtDay(k)+' من كل السنوات</span></span><span class="check '+(phDone?"on":"")+'" role="checkbox" aria-checked="'+phDone+'">'+(phDone?"✓":"")+'</span></button>';
+    + '<button class="item" data-act="photo-today">'+icon("photos",40)+'<span class="grow"><span class="t">صور أمس</span><br><span class="sub">'+fmtDay(pk)+' من كل السنوات</span></span><span class="check '+(phDone?"on":"")+'" role="checkbox" aria-checked="'+phDone+'">'+(phDone?"✓":"")+'</span></button>';
   if (mood!=="tired") h += '<button class="item" data-act="ai-today">'+icon(aiId,40)+'<span class="grow"><span class="t">احذفي 3 محادثات</span><br><span class="sub">من '+esc(def(aiId).name)+'</span></span><span class="check '+(aiDone?"on":"")+'" role="checkbox" aria-checked="'+aiDone+'">'+(aiDone?"✓":"")+'</span></button>';
   h += '</div>';
 
@@ -723,20 +725,20 @@ function vPhotos(){
   let doneM=0;
   let cells = DAYS_SHORT.map(x=>'<span class="h">'+x+'</span>').join("");
   for (let i=0;i<first.getDay();i++) cells += '<span class="d empty"></span>';
-  const tk = todayKey(), missed = new Set(missedDays());
+  const tk = photoTarget(), missed = new Set(missedDays());
   for (let d=1; d<=days; d++){
     const k = y+"-"+pad(m+1)+"-"+pad(d);
     let cls = "";
     if (S.photos[k]){ cls="done"; doneM++; }
     else if (k===tk) cls="today";
     else if (missed.has(k)) cls="miss";
-    if (cls==="miss") cells += '<button class="miss" data-act="missed" data-k="'+k+'" aria-label="'+fmtDay(k)+'، فاتك">'+d+'</button>';
-    else if (cls==="today") cells += '<button class="today" data-act="photo-today" aria-label="اليوم">'+d+'</button>';
-    else cells += '<span class="d '+cls+'">'+d+'</span>';
+    const lab = fmtDay(k)+(cls==="done"?"، مكتمل":cls==="miss"?"، فاتك":cls==="today"?"، دور اليوم":"");
+    cells += '<button class="'+cls+'" data-act="day" data-k="'+k+'" aria-label="'+lab+'">'+d+'</button>';
   }
   h += '<div class="card" style="margin-top:1rem"><div class="row between"><button class="x" style="background:none" data-act="cal" data-v="-1" aria-label="الشهر اللي قبل">›</button><div style="text-align:center"><div class="t">'+MONTHS[m]+' '+y+'</div><div class="muted">'+(isCur?"الشهر الحالي · ":"")+doneM+' من '+days+' يوم</div></div><button class="x" style="background:none" data-act="cal" data-v="1" aria-label="الشهر اللي بعد">‹</button></div>'
     + '<div class="cal" style="margin-top:.6rem">'+cells+'</div></div>';
-  h += '<div class="legend"><span><i style="background:var(--leaf)"></i>خلصته</span><span><i style="background:var(--sun)"></i>فاتني !</span><span><i style="box-shadow:inset 0 0 0 2px var(--peach)"></i>اليوم</span></div>';
+  h += '<p class="muted" style="margin:.5rem .2rem 0">اضغطي على أي يوم عشان تقولين اكتمل</p>';
+  h += '<div class="legend"><span><i style="background:var(--leaf)"></i>خلصته</span><span><i style="background:var(--sun)"></i>فاتني !</span><span><i style="box-shadow:inset 0 0 0 2px var(--peach)"></i>دور اليوم (أمس)</span></div>';
   const md = missedDays();
   if (md.length) h += '<h2>أيام فاتتك · اضغطي عليها لو تبين</h2><div class="chips">'+md.map(k=>'<button class="chip" style="background:var(--sun-soft);color:var(--sun-ink);border-color:transparent;font-weight:600" data-act="missed" data-k="'+k+'">'+fmtDay(k)+' ‹</button>').join("")+'</div>';
   const pc = S.photoCounts;
@@ -848,6 +850,17 @@ function sheetText(title, value, placeholder, onSave, multiline){
     + '<button class="btn primary" style="margin-top:.8rem" data-act="text-save">حفظ</button>';
   openSheet(h, {onSave});
 }
+function sheetDay(k){
+  const done = !!S.photos[k], missed = missedDays().includes(k), target = k===photoTarget();
+  let h = head(fmtDay(k), done ? "مكتمل ✓" : missed ? "يوم فاتك · مو لازم" : target ? "دور اليوم" : "");
+  h += '<div class="card"><div class="row">'+icon("photos",42)+'<div><div class="t">صور '+fmtDay(k)+' من كل السنوات</div></div></div>'+(done?'':'<div class="note" style="margin-top:.6rem">💡 اكتبي «'+fmtDay(k)+'» في بحث تطبيق الصور، أو استخدمي اختصارك.</div>')+'</div>';
+  if (done) h += '<button class="btn ghost" style="margin-top:.9rem" data-act="day-undo" data-k="'+k+'">مو مكتمل</button>';
+  else {
+    h += '<button class="btn primary" style="margin-top:.9rem" data-act="missed-done" data-k="'+k+'">اكتمل ✓</button>';
+    if (missed) h += '<button class="btn quiet" data-act="missed-skip" data-k="'+k+'">خليه للسنة الجاية</button>';
+  }
+  openSheet(h);
+}
 function sheetMissed(k){
   let h = head(fmtDay(k), "يوم فاتك · مو لازم");
   h += '<div class="card"><div class="row">'+icon("photos",42)+'<div><div class="t">صور '+fmtDay(k)+' من كل السنوات</div></div></div><div class="note" style="margin-top:.6rem">💡 اكتبي «'+fmtDay(k)+'» في بحث تطبيق الصور، أو استخدمي اختصارك واختاري يوم فاتني.</div></div>';
@@ -895,7 +908,7 @@ document.addEventListener("click", e => {
     case "go": closeSheet(); go(el.dataset.v, el.dataset.arg); break;
     case "close": closeSheet(); break;
     case "mood": S.mood[k] = el.dataset.v; persist(); render(); break;
-    case "photo-today": snapshot(); S.photos[k] = !S.photos[k]; if (!S.photos[k]) delete S.photos[k]; persist(); render(); if (S.photos[k]) toast("خلصتي صور اليوم 🌿", true); break;
+    case "photo-today": { const pk = photoTarget(); snapshot(); S.photos[pk] = !S.photos[pk]; if (!S.photos[pk]) delete S.photos[pk]; persist(); render(); if (S.photos[pk]) toast("خلصتي صور أمس 🌿", true); break; }
     case "ai-today": S.ai[k] = !S.ai[k]; persist(); render(); break;
     case "later-done": S.later[k] = !S.later[k]; persist(); render(); break;
     case "open-task": { const t = taskFrom(el); if (t.sec) sheetTask(t); break; }
@@ -937,7 +950,9 @@ document.addEventListener("click", e => {
     case "plat": platTab = el.dataset.v; render(); break;
     case "cal": { let {y,m}=calMonth; m+=Number(el.dataset.v); if (m<0){m=11;y--;} if (m>11){m=0;y++;} calMonth={y,m}; render(); break; }
     case "missed": sheetMissed(el.dataset.k); break;
-    case "missed-done": snapshot(); S.photos[el.dataset.k] = true; persist(); closeSheet(); render(); toast("خلصتيه ✓", true); break;
+    case "day": sheetDay(el.dataset.k); break;
+    case "day-undo": snapshot(); delete S.photos[el.dataset.k]; persist(); closeSheet(); render(); toast("رجّعناه", true); break;
+    case "missed-done": snapshot(); S.photos[el.dataset.k] = true; delete S.photoDismiss[el.dataset.k]; persist(); closeSheet(); render(); toast("اكتمل ✓", true); break;
     case "missed-skip": snapshot(); S.photoDismiss[el.dataset.k] = true; persist(); closeSheet(); render(); toast("يرجع لك السنة الجاية", true); break;
     case "photo-count": sheetText("كم عدد صورك الحين؟ (الرقم تحت في تطبيق الصور)", "", "مثلاً 23000", v=>{ const n = parseInt(String(v).replace(/[^\d]/g,""),10); if (n>0) S.photoCounts.push({d:todayKey(), n}); }); break;
     case "backup-export": {
