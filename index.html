@@ -163,7 +163,7 @@ const uid = () => Math.random().toString(36).slice(2,9);
 
 /* ---------- catalog ---------- */
 // track: count = "احذفي N", sessions = جلسات بدون رقم, once = مرة وحدة
-const SEC = (id,name,emo,track,batch,unit,steps,tip,maint) => ({id,name,emo,track,batch,unit,steps,tip,maint});
+const SEC = (id,name,emo,track,batch,unit,steps,tip,maint,opt) => Object.assign({id,name,emo,track,batch,unit,steps,tip,maint}, opt||{});
 const SECURITY = steps => SEC("security","الأمان","🔒","once",0,"",steps,"كلمة المرور، والتحقق بخطوتين، والأجهزة المسجلة","quarter");
 const APPS = {
   tiktok:{name:"تيك توك",icon:"tiktok",bg:"#000",fg:"#fff",plat:"iphone",url:"https://www.tiktok.com/",crop:"🍓",secs:[
@@ -210,9 +210,10 @@ const APPS = {
     SEC("lists","القوائم","📋","once",0,"",["صورتك ← القوائم"],"",""),
     SEC("muted","الكلمات المكتومة","🔇","once",0,"",["الإعدادات ← الخصوصية والأمان ← الكتم والحظر"],"","")]},
   notes:{name:"الملاحظات",icon:"notes",plat:"iphone",url:"",crop:"🍋",secs:[
-    SEC("folders","المجلدات","📁","once",0,"",["افتحي تطبيق الملاحظات","سوي مجلدات: اقتباسات، وصفات، مشتريات","وانقلي ملاحظاتك الحالية لمجلدها"],"لما تلقين في صور أمس سكرين شوت فيه اقتباس أو وصفة، تنقلينه لمجلده على طول وتحذفين الصورة",""),
-    SEC("dupes","الملاحظات المكررة","👯","count",10,"ملاحظات",["رتبي الملاحظات بالعنوان","احذفي المكرر أو ادمجيه"],"",""),
-    SEC("old","الفاضية والقديمة","🍂","count",10,"ملاحظات",["رتبي بتاريخ التعديل","ابدئي من الأقدم"],"","quarter"),
+    SEC("review","مرّي واحذفي","👀","count",20,"ملاحظات",["افتحي «كل الملاحظات» ورتبيها بتاريخ التعديل","ابدئي من الأقدم، واقري أول سطر بس","احذفي الفاضي، والقديم، واللي ما تذكرين ليش كتبتيه","لا تنقلين شي الحين، بس احذفي"],"لاحظي وش المواضيع اللي تتكرر، واكتبيها في ملاحظة «وقفت هنا» عشان تقررين المجلدات بعدين",""),
+    SEC("decide","قرري المجلدات","📁","once",0,"",["شوفي المواضيع اللي كتبتيها وأنتِ تمرين","اختاري 5 أو 6 مجلدات بس، مثلاً: اقتباسات، وصفات، مشتريات، شخصي","سويها في تطبيق الملاحظات"],"","",{after:"review"}),
+    SEC("sort","رتبي مجلد مجلد","🗂️","count",10,"ملاحظات",["افتحي مجلد قديم واحد","انقلي كل ملاحظة لمجلدها الجديد","لما يفضى المجلد القديم، احذفيه"],"لو احتجتي تفكرين أكثر من 5 ثواني، خليها وكملي","",{after:"decide"}),
+    SEC("dupes","الملاحظات المكررة","👯","count",10,"ملاحظات",["ابحثي بكلمة من الملاحظة","احذفي المكرر أو ادمجيه"],"",""),
     SEC("pinned","المثبتة","📌","once",0,"",["راجعي المثبت وخلي المهم بس"],"",""),
     SEC("deleted","المحذوفة مؤخراً","🗑️","once",0,"",["المجلدات ← المحذوفة مؤخراً ← حذف الكل"],"","month")]},
   whatsapp:{name:"واتساب",icon:"whatsapp",bg:"#25D366",fg:"#fff",plat:"iphone",url:"https://www.whatsapp.com/",crop:"🥒",secs:[
@@ -384,7 +385,8 @@ function maintOf(id, sec){ const o = peek(id,"_cfg",sec.id); return o.maint !== 
 function rotation(id){
   const accs = accounts(id), all = [];
   secList(id).forEach(sec=>accs.forEach(acc=>all.push({app:id, acc:acc.id, sec, kind:"clean", key:acc.id+":"+sec.id})));
-  const isOpen = t => { const x = peek(id,t.acc,t.sec.id).state; return x==="todo" || x==="doing"; };
+  const ready = t => { if (!t.sec.after) return true; const y = peek(id,t.acc,t.sec.after).state; return y==="done" || y==="hidden"; };
+  const isOpen = t => { const x = peek(id,t.acc,t.sec.id).state; return (x==="todo" || x==="doing") && ready(t); };
   const secu = all.filter(t=>t.sec.id==="security" && isOpen(t));
   const rest = all.filter(t=>t.sec.id!=="security");
   const a = app(id); let start = 0;
@@ -705,11 +707,13 @@ function vApp(id){
   const open = rotation(id).map(t=>({sec:t.sec, acc:app(id).accounts.find(a=>a.id===t.acc), s:peek(id,t.acc,t.sec.id)}));
   const cur = open.slice(0,1);
   const next = open.slice(1);
+  const locked = rows.filter(r=>r.sec.after && (r.s.state==="todo"||r.s.state==="doing") && !open.some(o=>o.sec.id===r.sec.id && o.acc.id===r.acc.id));
   const done = rows.filter(r=>r.s.state==="done");
   const hidden = rows.filter(r=>r.s.state==="hidden");
   const row = (r,tag) => '<div class="item"><span style="font-size:1.15rem" aria-hidden="true">'+r.sec.emo+'</span><button class="grow" style="text-align:right;min-height:44px" data-act="open-task" data-app="'+id+'" data-acc="'+r.acc.id+'" data-sec="'+r.sec.id+'" data-kind="clean"><span class="t">'+label(r)+'</span>'+(r.s.sessions?'<br><span class="sub">الجلسة '+(r.s.sessions+1)+'</span>':'')+'</button>'+(tag||'')+'<button class="x" style="width:40px;height:40px;background:none" data-act="sec-menu" data-app="'+id+'" data-acc="'+r.acc.id+'" data-sec="'+r.sec.id+'" aria-label="خيارات">•••</button></div>';
   if (cur.length) h += '<h2>الحين</h2><div class="list">'+cur.map(r=>row(r, r.s.sessions?'<span class="tag peach">جاري</span>':'')).join("")+'</div>';
   if (next.length) h += '<h2>الجاية بالدور</h2><div class="list">'+next.map(r=>row(r)).join("")+'</div>';
+  if (locked.length) h += '<h2>بعدين</h2><div class="list">'+locked.map(r=>{ const pre = secList(id).find(x=>x.id===r.sec.after); return '<div class="item"><span style="font-size:1.15rem;opacity:.5" aria-hidden="true">'+r.sec.emo+'</span><span class="grow" style="color:var(--soft)"><span class="t">'+label(r)+'</span><br><span class="sub">بعد ما تخلصين «'+esc(pre?pre.name:'')+'»</span></span><span class="tag grey">🔒</span></div>'; }).join('')+'</div>';
   if (done.length) h += '<details class="list" style="margin-top:.8rem;padding:.2rem 1rem"><summary class="item" style="list-style:none;cursor:pointer"><span style="color:var(--leaf)">✓</span><span class="grow t">خلصت · '+done.length+'</span><span class="muted">عرض ‹</span></summary>'
      + done.map(r=>'<div class="item"><span aria-hidden="true">'+r.sec.emo+'</span><span class="grow">'+label(r)+'<br><span class="muted">'+(r.s.nextMaint?'الصيانة الجاية: '+fmtDay(r.s.nextMaint):'بدون صيانة')+'</span></span><button class="link" data-act="reopen" data-app="'+id+'" data-acc="'+r.acc.id+'" data-sec="'+r.sec.id+'">رجّعيه</button></div>').join("")+'</details>';
   if (hidden.length) h += '<details class="list" style="margin-top:.6rem;padding:.2rem 1rem"><summary class="item" style="list-style:none;cursor:pointer"><span>🙈</span><span class="grow">مخفية · '+hidden.length+'</span></summary>'
