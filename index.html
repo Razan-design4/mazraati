@@ -236,9 +236,9 @@ const APPS = {
     SEC("search","سجل البحث","🔍","once",0,"",["صورتك ← الإعدادات ← سجل الخرائط"],"","quarter"),
     SEC("reviews","التقييمات والصور","📝","sessions",0,"",["أنتِ ← مساهماتك"],"","")]},
   passwords:{name:"كلمات السر",icon:"passwords",bg:"linear-gradient(160deg,#5AC8FA,#1F7AE0)",fg:"#fff",plat:"iphone",url:"",crop:"🔑",counter:"الأمن",secs:[
-    SEC("leaked","الأمن: المخترقة","🚨","count",5,"تنبيهات",["افتحي «كلمات السر» ← «الأمن»","ابدئي باللي مكتوب عليها «مخترقة»","افتحيها ← «تغيير كلمة السر في الموقع»، والآيفون يحفظ الجديدة"],"المخترقة أول لأنها الأخطر","quarter"),
-    SEC("reused","الأمن: المعاد استخدامها","🔁","count",5,"تنبيهات",["«كلمات السر» ← «الأمن»","اللي مكتوب عليها «معاد استخدامها»","كل حساب ياخذ كلمة سر خاصة فيه، خلي الآيفون يقترحها"],"","quarter"),
-    SEC("weak","الأمن: الضعيفة","🧱","count",5,"تنبيهات",["«كلمات السر» ← «الأمن»","اللي مكتوب عليها «ضعيفة» أو «سهلة التخمين»","غيّريها بكلمة يقترحها الآيفون"],"","quarter"),
+    SEC("leaked","الأمن: المخترقة","🚨","count",2,"تنبيهات",["افتحي «كلمات السر» ← «الأمن»","ابدئي باللي مكتوب عليها «مخترقة»","افتحيها ← «تغيير كلمة السر في الموقع»، والآيفون يحفظ الجديدة"],"المخترقة أول لأنها الأخطر","quarter"),
+    SEC("reused","الأمن: المعاد استخدامها","🔁","count",2,"تنبيهات",["«كلمات السر» ← «الأمن»","اللي مكتوب عليها «معاد استخدامها»","كل حساب ياخذ كلمة سر خاصة فيه، خلي الآيفون يقترحها"],"","quarter"),
+    SEC("weak","الأمن: الضعيفة","🧱","count",2,"تنبيهات",["«كلمات السر» ← «الأمن»","اللي مكتوب عليها «ضعيفة» أو «سهلة التخمين»","غيّريها بكلمة يقترحها الآيفون"],"","quarter"),
     SEC("old","الكل: الحسابات القديمة","🍂","count",10,"حسابات",["«كلمات السر» ← «الكل»","احذفي حسابات المواقع اللي ما عاد تستخدمينها"],"ما تذكرين الموقع؟ احذفيه","half"),
     SEC("dupes","الكل: حسابات مكررة لنفس الموقع","👯","count",5,"حسابات",["«الكل» ← ابحثي باسم الموقع","خلي الصحيح واحذفي الباقي"],"",""),
     SEC("passkeys","مفاتيح المرور","🗝️","count",5,"مفاتيح",["«كلمات السر» ← «مفاتيح المرور»","احذفي مفاتيح المواقع اللي ما تستخدمينها"],"",""),
@@ -381,19 +381,18 @@ function stepsOf(id, sec){ const o = peek(id,"_cfg",sec.id); return o.steps && o
 function maintOf(id, sec){ const o = peek(id,"_cfg",sec.id); return o.maint !== undefined ? o.maint : (sec.maint||""); }
 
 // the next thing to do in an app: section by section, account by account
-// security first; then the open sections take turns, one per visit, starting after the last one worked on
+// all open sections (security included) take turns, one per visit, starting after the last one worked on
 function rotation(id){
   const accs = accounts(id), all = [];
   secList(id).forEach(sec=>accs.forEach(acc=>all.push({app:id, acc:acc.id, sec, kind:"clean", key:acc.id+":"+sec.id})));
   const ready = t => { if (!t.sec.after) return true; const y = peek(id,t.acc,t.sec.after).state; return y==="done" || y==="hidden"; };
   const isOpen = t => { const x = peek(id,t.acc,t.sec.id).state; return (x==="todo" || x==="doing") && ready(t); };
-  const secu = all.filter(t=>t.sec.id==="security" && isOpen(t));
-  const rest = all.filter(t=>t.sec.id!=="security");
+  const rest = all;
   const a = app(id); let start = 0;
   if (a.last){ const i = rest.findIndex(t=>t.key===a.last); if (i>=0) start = i+1; }
   const rot = rest.slice(start).concat(rest.slice(0,start)).filter(isOpen);
   if (a.nextUp){ const j = rot.findIndex(t=>t.key===a.nextUp); if (j>0) rot.unshift(rot.splice(j,1)[0]); }
-  return secu.concat(rot);
+  return rot;
 }
 function currentTask(id){
   const accs = accounts(id);
@@ -887,7 +886,11 @@ function sheetWant(){
 }
 function pickExtra(plat){
   const ids = S.queue.filter(id=>def(id).plat===plat && app(id).status==="queue").concat(Object.keys(APPS).filter(id=>def(id).plat===plat && app(id).status==="active"));
-  for (const id of ids){ const t = currentTask(id); if (t && t.kind==="clean") return {...t, extra:true}; }
+  // take turns between apps, starting after the app picked last time
+  S.extraLast = S.extraLast || {};
+  const i = ids.indexOf(S.extraLast[plat]);
+  const order = i>=0 ? ids.slice(i+1).concat(ids.slice(0,i+1)) : ids;
+  for (const id of order){ const t = currentTask(id); if (t && t.kind==="clean"){ S.extraLast[plat] = id; persist(); return {...t, extra:true}; } }
   return null;
 }
 
@@ -931,7 +934,7 @@ document.addEventListener("click", e => {
       const s = st(t.app,t.acc,t.sec.id);
       if (t.kind==="maint"){ const m=maintOf(t.app,t.sec); s.nextMaint = m ? keyOf(addDays(new Date(), MAINT_DAYS[m])) : null; logDone(t,0); markTodayDone(t); persist(); closeSheet(); render(); toast("صيانة خلصت ✓ الموعد الجاي "+(s.nextMaint?fmtDay(s.nextMaint):""), true); break; }
       s.sessions = (s.sessions||0)+1; s.state = "doing";
-      if (t.sec.id!=="security"){ const a = app(t.app), key = t.acc+":"+t.sec.id; if (a.nextUp===key) delete a.nextUp; else a.last = key; }
+      { const a = app(t.app), key = t.acc+":"+t.sec.id; if (a.nextUp===key) delete a.nextUp; else a.last = key; }
       logDone(t, t.sec.track==="count" ? batchOf(t.app,t.sec) : 0);
       markTodayDone(t);
       if (t.sec.track==="once"){ const p = finishSection(t); persist(); closeSheet(); render(); toast(p ? "تم ✓ و"+def(p).name+" أخذ يومه" : "تم ✓ "+def(t.app).crop+" طلع محصول", true); }
