@@ -437,6 +437,7 @@ function promoteIfFinished(id){
   S.queue = S.queue.filter(q => q!==next);
   return next;
 }
+function deletedIn(id, secId){ return S.log.reduce((a,e)=>a+(e.app===id && e.sec===secId && e.k==="clean" ? (e.n||0) : 0), 0); }
 function logDone(t, count){
   S.log.push({d:todayKey(), app:t.app, sec:t.sec.id, n:count||0, k:t.kind});
   if (S.log.length > 2000) S.log = S.log.slice(-2000);
@@ -821,7 +822,20 @@ function taskFrom(el){ const id=el.dataset.app, sec=secList(id).find(s=>s.id===e
 function sheetTask(t){
   const s = peek(t.app,t.acc,t.sec.id), d = def(t.app), steps = stepsOf(t.app,t.sec);
   let h = '<div class="row between" style="margin-bottom:.8rem"><div class="row grow">'+icon(t.app,38)+'<div class="t">'+esc(d.name)+' · '+esc(t.sec.name)+esc(accName(t))+'</div></div><button class="x" data-act="sec-menu" data-app="'+t.app+'" data-acc="'+t.acc+'" data-sec="'+t.sec.id+'" aria-label="خيارات">•••</button><button class="x" data-act="close" aria-label="إغلاق">✕</button></div>';
-  h += '<div class="target">'+(s.sessions&&t.kind==="clean"?'<span class="sub" style="color:var(--leaf)">الجلسة '+(s.sessions+1)+'</span>':'')+'<b>'+esc(taskLine(t))+'</b></div>';
+  const isCount = t.kind==="clean" && t.sec.track==="count";
+  if (isCount){
+    // she picks how many to do today; the number is remembered for next time
+    const n = batchOf(t.app,t.sec), total = deletedIn(t.app,t.sec.id);
+    h += '<div class="target">'+(s.sessions?'<span class="sub" style="color:var(--leaf)">الجلسة '+(s.sessions+1)+'</span>':'')
+      + '<div class="sub">كم بتحذفين اليوم؟</div><div class="row" style="justify-content:center;gap:1rem;margin-top:.4rem">'
+      + '<button class="check" style="width:40px;height:40px;font-size:1.3rem" data-act="cnt" data-d="1" aria-label="زيدي">+</button>'
+      + '<b id="cnt" style="font-size:1.6rem;min-width:2.5ch;font-variant-numeric:tabular-nums">'+n+'</b>'
+      + '<button class="check" style="width:40px;height:40px;font-size:1.3rem" data-act="cnt" data-d="-1" aria-label="نقصي">−</button></div>'
+      + '<div class="row" style="justify-content:center;gap:.4rem;margin-top:.5rem">'+[1,3,5,10].map(v=>'<button class="chip" style="min-height:34px;padding:0 .8rem" data-act="cnt" data-v="'+v+'">'+v+'</button>').join("")+'</div>'
+      + '<div class="sub" style="margin-top:.3rem">'+esc(t.sec.unit)+' · لو حذفتي أقل أو أكثر، عدّلي الرقم قبل «خلصت»</div>'
+      + (total ? '<div class="t" style="font-size:.95rem;margin-top:.5rem;color:var(--leaf)">حذفتي لين الحين: '+total+'</div>' : '')
+      + '</div>';
+  } else h += '<div class="target">'+(s.sessions&&t.kind==="clean"?'<span class="sub" style="color:var(--leaf)">الجلسة '+(s.sessions+1)+'</span>':'')+'<b>'+esc(taskLine(t))+'</b></div>';
   if (steps.length) h += '<h2>وين؟</h2><div class="card" style="padding:.1rem 1rem"><ol class="steps">'+steps.map(x=>'<li>'+esc(x)+'</li>').join("")+'</ol></div>';
   h += '<div class="row between" style="margin-top:.3rem"><span class="sub">'+(t.sec.tip && t.sec.tip!==taskLine(t)?'💡 '+esc(t.sec.tip):'')+'</span><button class="link" data-act="edit-steps" data-app="'+t.app+'" data-sec="'+t.sec.id+'">ما لقيتها؟</button></div>';
   if (s.note) h += '<div class="note" style="margin-top:.4rem">📝 '+esc(s.note)+'</div>';
@@ -849,7 +863,7 @@ function sheetMenu(t){
   const cfg = peek(t.app,"_cfg",t.sec.id), s = peek(t.app,t.acc,t.sec.id);
   let h = head(esc(t.sec.name), esc(def(t.app).name));
   h += '<div class="list">';
-  if (t.sec.track==="count") h += '<div class="item"><span aria-hidden="true">🔢</span><span class="grow"><span class="t">حجم الدفعة</span><br><span class="sub">كم '+esc(t.sec.unit)+' بالمرة</span></span><select data-act="batch" style="width:auto">'+[3,5,10,15,20,30].map(n=>'<option'+(n===batchOf(t.app,t.sec)?' selected':'')+'>'+n+'</option>').join("")+'</select></div>';
+  if (t.sec.track==="count") h += '<div class="item"><span aria-hidden="true">🔢</span><span class="grow"><span class="t">حجم الدفعة</span><br><span class="sub">كم '+esc(t.sec.unit)+' بالمرة</span></span><select data-act="batch" style="width:auto">'+[...new Set([1,2,3,5,10,15,20,30,batchOf(t.app,t.sec)])].sort((a,b)=>a-b).map(n=>'<option'+(n===batchOf(t.app,t.sec)?' selected':'')+'>'+n+'</option>').join("")+'</select></div>';
   h += '<button class="item" data-act="sec-note"><span aria-hidden="true">📝</span><span class="grow"><span class="t">ملاحظة «وقفت هنا»</span><br><span class="sub">'+(s.note?esc(s.note):"تطلع لك المرة الجاية")+'</span></span></button>';
   h += '<button class="item" data-act="edit-steps" data-app="'+t.app+'" data-sec="'+t.sec.id+'"><span aria-hidden="true">✏️</span><span class="grow"><span class="t">عدّلي خطوات الدليل</span><br><span class="sub">لو ما تطابق جوالك</span></span></button>';
   h += '<div class="item"><span aria-hidden="true">🔁</span><span class="grow"><span class="t">الصيانة</span></span><select data-act="maint" style="width:auto">'+Object.keys(MAINT_LABEL).map(k=>'<option value="'+k+'"'+(maintOf(t.app,t.sec)===k?' selected':'')+'>'+MAINT_LABEL[k]+'</option>').join("")+'</select></div>';
@@ -928,6 +942,7 @@ document.addEventListener("click", e => {
     case "photo-today": { const pk = photoTarget(); snapshot(); S.photos[pk] = !S.photos[pk]; if (!S.photos[pk]) delete S.photos[pk]; persist(); render(); if (S.photos[pk]) toast("خلصتي صور أمس 🌿", true); break; }
     case "ai-today": S.ai[k] = !S.ai[k]; persist(); render(); break;
     case "later-done": S.later[k] = !S.later[k]; persist(); render(); break;
+    case "cnt": { const t = sheetCtx; if (!t || !t.sec) break; const n = Math.max(1, Math.min(500, (el.dataset.v ? Number(el.dataset.v) : batchOf(t.app,t.sec) + Number(el.dataset.d)))); st(t.app,"_cfg",t.sec.id).batch = n; persist(); const b = $("#cnt"); if (b) b.textContent = n; break; }
     case "open-task": { const t = taskFrom(el); if (t.sec) sheetTask(t); break; }
     case "task-done": {
       const t = taskFrom(el); snapshot();
@@ -935,7 +950,10 @@ document.addEventListener("click", e => {
       if (t.kind==="maint"){ const m=maintOf(t.app,t.sec); s.nextMaint = m ? keyOf(addDays(new Date(), MAINT_DAYS[m])) : null; logDone(t,0); markTodayDone(t); persist(); closeSheet(); render(); toast("صيانة خلصت ✓ الموعد الجاي "+(s.nextMaint?fmtDay(s.nextMaint):""), true); break; }
       s.sessions = (s.sessions||0)+1; s.state = "doing";
       { const a = app(t.app), key = t.acc+":"+t.sec.id; if (a.nextUp===key) delete a.nextUp; else a.last = key; }
-      logDone(t, t.sec.track==="count" ? batchOf(t.app,t.sec) : 0);
+      const cnt = t.sec.track==="count" ? batchOf(t.app,t.sec) : 0;
+      logDone(t, cnt);
+      // Snap celebrities: the follow counter goes down by what she just removed
+      if (cnt && def(t.app).counter && t.sec.id==="celebs"){ const c = (S.counts||{})[t.app]; if (c && c.length){ const last = c[c.length-1].n; c.push({d:todayKey(), n:Math.max(0,last-cnt)}); } }
       markTodayDone(t);
       if (t.sec.track==="once"){ const p = finishSection(t); persist(); closeSheet(); render(); toast(p ? "تم ✓ و"+def(p).name+" أخذ يومه" : "تم ✓ "+def(t.app).crop+" طلع محصول", true); }
       else { persist(); render(); sheetAsk(t); }
