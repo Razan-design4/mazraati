@@ -909,7 +909,15 @@ function sheetMissed(k){
   openSheet(h);
 }
 function sheetWant(){
-  let h = head("أبي مهمة", "من التطبيقات اللي تنتظر") + '<div class="row" style="gap:.6rem"><button class="btn ghost" data-act="want-pick" data-v="iphone">الآيفون</button><button class="btn ghost" data-act="want-pick" data-v="laptop">اللابتوب</button></div>';
+  let h = head("أبي مهمة", "اختاري وش ودك");
+  // more from today's app: she picks the section herself
+  const id = todaysApp(), open = id ? rotation(id) : [];
+  if (open.length){
+    const many = accounts(id).length > 1;
+    h += '<h2>من '+esc(def(id).name)+' (تطبيق اليوم)</h2><div class="list">'+open.map(t=>{ const a = app(id).accounts.find(x=>x.id===t.acc);
+      return '<button class="item" data-act="want-sec" data-app="'+id+'" data-acc="'+t.acc+'" data-sec="'+t.sec.id+'"><span aria-hidden="true">'+t.sec.emo+'</span><span class="grow t">'+esc(t.sec.name)+(many && a?' <span class="muted">· '+esc(a.name)+'</span>':'')+'</span></button>'; }).join("")+'</div>';
+  }
+  h += '<h2>'+(open.length?'أو من تطبيق ثاني':'من التطبيقات اللي تنتظر')+'</h2><div class="row" style="gap:.6rem"><button class="btn ghost" data-act="want-pick" data-v="iphone">الآيفون</button><button class="btn ghost" data-act="want-pick" data-v="laptop">اللابتوب</button></div>';
   openSheet(h);
 }
 function pickExtra(plat){
@@ -982,6 +990,7 @@ document.addEventListener("click", e => {
     case "unskip": delete S.skip[k]; persist(); render(); break;
     case "undo": if (undoSnap){ adopt(undoSnap); undoSnap=null; persist(); render(); document.querySelectorAll(".toast").forEach(x=>x.remove()); } break;
     case "want": sheetWant(); break;
+    case "want-sec": { const t = {...taskFrom(el), extra:true}; if (!t.sec) break; closeSheet(); setTimeout(()=>sheetTask(t), 230); break; }
     case "want-pick": { const t = pickExtra(el.dataset.v); if (!t){ closeSheet(); toast("ما فيه مهام تنتظر هنا 🎉"); break; } closeSheet(); setTimeout(()=>sheetTask(t), 230); break; }
     case "sec-menu": { const t = taskFrom(el); closeSheet(); setTimeout(()=>sheetMenu(t), sheetCtx?230:0); break; }
     case "hide": { const t = sheetCtx; snapshot(); st(t.app,t.acc,t.sec.id).state = "hidden"; promoteIfFinished(t.app); persist(); closeSheet(); render();
