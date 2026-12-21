@@ -618,7 +618,7 @@ function vToday(){
     + [["normal","عادية"],["tired","تعبانة"]].map(([v,l])=>'<button class="chip" data-act="mood" data-v="'+v+'" aria-pressed="'+(mood===v)+'">'+l+'</button>').join("") + '</div>';
   h += '<h2>الروتين اليومي</h2><div class="list">'
     + '<button class="item" data-act="photo-today">'+icon("photos",40)+'<span class="grow"><span class="t">صور أمس</span><br><span class="sub">'+fmtDay(pk)+' من كل السنوات</span></span><span class="check '+(phDone?"on":"")+'" role="checkbox" aria-checked="'+phDone+'">'+(phDone?"✓":"")+'</span></button>';
-  if (mood!=="tired") h += '<button class="item" data-act="ai-today">'+icon(aiId,40)+'<span class="grow"><span class="t">احذفي 3 محادثات</span><br><span class="sub">من '+esc(def(aiId).name)+'</span></span><span class="check '+(aiDone?"on":"")+'" role="checkbox" aria-checked="'+aiDone+'">'+(aiDone?"✓":"")+'</span></button>';
+  if (mood!=="tired") h += '<button class="item" data-act="ai-today">'+icon(aiId,40)+'<span class="grow"><span class="t">احذفي '+aiBatch()+' محادثات</span><br><span class="sub">من '+esc(def(aiId).name)+'</span></span><span class="check '+(aiDone?"on":"")+'" role="checkbox" aria-checked="'+aiDone+'">'+(aiDone?"✓":"")+'</span></button>';
   h += '</div>';
 
   if (dow===6){ h += vSaturdayBlock(); }
@@ -664,7 +664,7 @@ function vApps(){
   let h = '<div class="row between" style="margin-top:.4rem"><h1>تطبيقاتي</h1><button class="link" data-act="go" data-v="settings" aria-label="الإعدادات">⚙︎ الإعدادات</button></div>';
   h += '<div class="seg" role="group" style="margin-top:.8rem"><button data-act="plat" data-v="iphone" aria-pressed="'+(platTab==="iphone")+'">الآيفون</button><button data-act="plat" data-v="laptop" aria-pressed="'+(platTab==="laptop")+'">اللابتوب</button></div>';
   if (platTab==="iphone"){
-    h += '<h2>كل يوم</h2><div class="card row"><span class="row" style="gap:4px">'+icon("chatgpt",30)+icon("gemini",30)+icon("claude",30)+'</span><span class="grow"><span class="t">الذكاء الاصطناعي</span><br><span class="sub">3 محادثات باليوم</span></span></div>';
+    h += '<h2>كل يوم</h2><div class="card row"><span class="row" style="gap:4px">'+icon("chatgpt",30)+icon("gemini",30)+icon("claude",30)+'</span><span class="grow"><span class="t">الذكاء الاصطناعي</span><br><span class="sub">'+aiBatch()+' محادثات باليوم</span></span></div>';
   }
   const ids = Object.keys(APPS).filter(id=>def(id).plat===platTab);
   const active = Object.keys(S.schedule).sort().map(d=>S.schedule[d]).filter(id=>def(id).plat===platTab);
@@ -819,22 +819,36 @@ function closeSheet(){ const sh=$(".sheet"), sc=$(".scrim"); if (!sh){ return; }
 const head = (title, sub) => '<div class="row between" style="margin-bottom:.8rem"><div class="grow">'+(sub?'<div class="sub">'+sub+'</div>':'')+'<div class="t" style="font-size:1.1rem">'+title+'</div></div><button class="x" data-act="close" aria-label="إغلاق">✕</button></div>';
 
 function taskFrom(el){ const id=el.dataset.app, sec=secList(id).find(s=>s.id===el.dataset.sec); return {app:id, acc:el.dataset.acc||"main", sec, kind:el.dataset.kind||"clean", extra:el.dataset.extra==="1"}; }
+// "how many today?" picker: +/−, quick picks, and a running total
+function countPicker(n, total, unit, label){
+  return '<div class="target">'+(label?'<span class="sub" style="color:var(--leaf)">'+label+'</span>':'')
+      + '<div class="sub">كم بتحذفين اليوم؟</div><div class="row" style="justify-content:center;gap:1rem;margin-top:.4rem">'
+      + '<button class="check" style="width:40px;height:40px;font-size:1.3rem" data-act="cnt" data-d="1" aria-label="زيدي">+</button>'
+      + '<b id="cnt" style="font-size:1.6rem;min-width:2.5ch;font-variant-numeric:tabular-nums">'+n+'</b>'
+      + '<button class="check" style="width:40px;height:40px;font-size:1.3rem" data-act="cnt" data-d="-1" aria-label="نقصي">−</button></div>'
+      + '<div class="row" style="justify-content:center;gap:.4rem;margin-top:.5rem">'+[1,3,5,10].map(v=>'<button class="chip" style="min-height:34px;padding:0 .8rem" data-act="cnt" data-v="'+v+'">'+v+'</button>').join("")+'</div>'
+      + '<div class="sub" style="margin-top:.3rem">'+esc(unit)+' · لو حذفتي أقل أو أكثر، عدّلي الرقم قبل «خلصت»</div>'
+      + (total ? '<div class="t" style="font-size:.95rem;margin-top:.5rem;color:var(--leaf)">حذفتي لين الحين: '+total+'</div>' : '')
+      + '</div>';
+}
+function aiBatch(){ return S.aiBatch || 3; }
+function aiTotal(){ return S.log.reduce((a,e)=>a+(e.sec==="ai-daily" ? (e.n||0) : 0), 0); }
+function sheetAI(aiId){
+  const d = def(aiId);
+  let h = '<div class="row between" style="margin-bottom:.8rem"><div class="row grow">'+icon(aiId,38)+'<div class="t">'+esc(d.name)+' · المحادثات</div></div><button class="x" data-act="close" aria-label="إغلاق">✕</button></div>';
+  h += countPicker(aiBatch(), aiTotal(), "محادثات", "");
+  h += '<h2>وين؟</h2><div class="card" style="padding:.1rem 1rem"><ol class="steps"><li>افتحي '+esc(d.name)+' ← القائمة</li><li>ابدئي من أقدم المحادثات</li><li>اسحبي المحادثة أو اضغطي مطولاً ← حذف</li></ol></div>';
+  if (d.url) h += '<a class="btn ghost" style="margin-top:.9rem" href="'+d.url+'" target="_blank" rel="noopener">افتحي '+esc(d.name)+'</a>';
+  h += '<button class="btn primary" style="margin-top:.6rem" data-act="ai-done" data-app="'+aiId+'">خلصت ✓</button>';
+  openSheet(h, {ai:aiId});
+}
 function sheetTask(t){
   const s = peek(t.app,t.acc,t.sec.id), d = def(t.app), steps = stepsOf(t.app,t.sec);
   let h = '<div class="row between" style="margin-bottom:.8rem"><div class="row grow">'+icon(t.app,38)+'<div class="t">'+esc(d.name)+' · '+esc(t.sec.name)+esc(accName(t))+'</div></div><button class="x" data-act="sec-menu" data-app="'+t.app+'" data-acc="'+t.acc+'" data-sec="'+t.sec.id+'" aria-label="خيارات">•••</button><button class="x" data-act="close" aria-label="إغلاق">✕</button></div>';
   const isCount = t.kind==="clean" && t.sec.track==="count";
   if (isCount){
     // she picks how many to do today; the number is remembered for next time
-    const n = batchOf(t.app,t.sec), total = deletedIn(t.app,t.sec.id);
-    h += '<div class="target">'+(s.sessions?'<span class="sub" style="color:var(--leaf)">الجلسة '+(s.sessions+1)+'</span>':'')
-      + '<div class="sub">كم بتحذفين اليوم؟</div><div class="row" style="justify-content:center;gap:1rem;margin-top:.4rem">'
-      + '<button class="check" style="width:40px;height:40px;font-size:1.3rem" data-act="cnt" data-d="1" aria-label="زيدي">+</button>'
-      + '<b id="cnt" style="font-size:1.6rem;min-width:2.5ch;font-variant-numeric:tabular-nums">'+n+'</b>'
-      + '<button class="check" style="width:40px;height:40px;font-size:1.3rem" data-act="cnt" data-d="-1" aria-label="نقصي">−</button></div>'
-      + '<div class="row" style="justify-content:center;gap:.4rem;margin-top:.5rem">'+[1,3,5,10].map(v=>'<button class="chip" style="min-height:34px;padding:0 .8rem" data-act="cnt" data-v="'+v+'">'+v+'</button>').join("")+'</div>'
-      + '<div class="sub" style="margin-top:.3rem">'+esc(t.sec.unit)+' · لو حذفتي أقل أو أكثر، عدّلي الرقم قبل «خلصت»</div>'
-      + (total ? '<div class="t" style="font-size:.95rem;margin-top:.5rem;color:var(--leaf)">حذفتي لين الحين: '+total+'</div>' : '')
-      + '</div>';
+    h += countPicker(batchOf(t.app,t.sec), deletedIn(t.app,t.sec.id), t.sec.unit, s.sessions?'الجلسة '+(s.sessions+1):'');
   } else h += '<div class="target">'+(s.sessions&&t.kind==="clean"?'<span class="sub" style="color:var(--leaf)">الجلسة '+(s.sessions+1)+'</span>':'')+'<b>'+esc(taskLine(t))+'</b></div>';
   if (steps.length) h += '<h2>وين؟</h2><div class="card" style="padding:.1rem 1rem"><ol class="steps">'+steps.map(x=>'<li>'+esc(x)+'</li>').join("")+'</ol></div>';
   h += '<div class="row between" style="margin-top:.3rem"><span class="sub">'+(t.sec.tip && t.sec.tip!==taskLine(t)?'💡 '+esc(t.sec.tip):'')+'</span><button class="link" data-act="edit-steps" data-app="'+t.app+'" data-sec="'+t.sec.id+'">ما لقيتها؟</button></div>';
@@ -940,9 +954,13 @@ document.addEventListener("click", e => {
     case "close": closeSheet(); break;
     case "mood": S.mood[k] = el.dataset.v; persist(); render(); break;
     case "photo-today": { const pk = photoTarget(); snapshot(); S.photos[pk] = !S.photos[pk]; if (!S.photos[pk]) delete S.photos[pk]; persist(); render(); if (S.photos[pk]) toast("خلصتي صور أمس 🌿", true); break; }
-    case "ai-today": S.ai[k] = !S.ai[k]; persist(); render(); break;
+    case "ai-today": {
+      if (S.ai[k]){ S.ai[k] = false; S.log = S.log.filter(e=>!(e.d===k && e.sec==="ai-daily")); persist(); render(); break; }
+      sheetAI(AI_BY_DAY[new Date().getDay()]); break; }
+    case "ai-done": { const n = aiBatch(); snapshot(); S.ai[k] = true; S.log.push({d:k, app:el.dataset.app, sec:"ai-daily", n, k:"clean"}); persist(); closeSheet(); render(); toast("حذفتي "+n+" محادثات ✓", true); break; }
     case "later-done": S.later[k] = !S.later[k]; persist(); render(); break;
-    case "cnt": { const t = sheetCtx; if (!t || !t.sec) break; const n = Math.max(1, Math.min(500, (el.dataset.v ? Number(el.dataset.v) : batchOf(t.app,t.sec) + Number(el.dataset.d)))); st(t.app,"_cfg",t.sec.id).batch = n; persist(); const b = $("#cnt"); if (b) b.textContent = n; break; }
+    case "cnt": { const t = sheetCtx; if (t && t.ai){ const n = Math.max(1, Math.min(500, el.dataset.v ? Number(el.dataset.v) : aiBatch() + Number(el.dataset.d))); S.aiBatch = n; persist(); const b = $("#cnt"); if (b) b.textContent = n; break; }
+      if (!t || !t.sec) break; const n = Math.max(1, Math.min(500, (el.dataset.v ? Number(el.dataset.v) : batchOf(t.app,t.sec) + Number(el.dataset.d)))); st(t.app,"_cfg",t.sec.id).batch = n; persist(); const b = $("#cnt"); if (b) b.textContent = n; break; }
     case "open-task": { const t = taskFrom(el); if (t.sec) sheetTask(t); break; }
     case "task-done": {
       const t = taskFrom(el); snapshot();
