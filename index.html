@@ -892,6 +892,7 @@ function sheetMenu(t){
   const cfg = peek(t.app,"_cfg",t.sec.id), s = peek(t.app,t.acc,t.sec.id);
   let h = head(esc(t.sec.name), esc(def(t.app).name));
   h += '<div class="list">';
+  if (t.sec.custom) h += '<div class="item"><span style="display:flex">'+ui("📋")+'</span><span class="grow"><span class="t">نوع المهمة</span></span><select data-act="custom-track" style="width:auto"><option value="count"'+(t.sec.track==="count"?' selected':'')+'>بعدد</option><option value="sessions"'+(t.sec.track!=="count"?' selected':'')+'>جلسات</option></select></div>';
   if (t.sec.track==="count") h += '<div class="item"><span style="display:flex">'+ui("🔢")+'</span><span class="grow"><span class="t">حجم الدفعة</span><br><span class="sub">كم '+esc(t.sec.unit)+' بالمرة</span></span><select data-act="batch" style="width:auto">'+[...new Set([1,2,3,5,10,15,20,30,batchOf(t.app,t.sec)])].sort((a,b)=>a-b).map(n=>'<option'+(n===batchOf(t.app,t.sec)?' selected':'')+'>'+n+'</option>').join("")+'</select></div>';
   h += '<button class="item" data-act="sec-note"><span style="display:flex">'+ui("📝")+'</span><span class="grow"><span class="t">ملاحظة «وقفت هنا»</span><br><span class="sub">'+(s.note?esc(s.note):"تطلع لك المرة الجاية")+'</span></span></button>';
   h += '<button class="item" data-act="edit-steps" data-app="'+t.app+'" data-sec="'+t.sec.id+'"><span style="display:flex">'+ui("✏️")+'</span><span class="grow"><span class="t">عدّلي خطوات الدليل</span><br><span class="sub">لو ما تطابق جوالك</span></span></button>';
@@ -1018,7 +1019,16 @@ document.addEventListener("click", e => {
     case "app-note": { const id = el.dataset.app; sheetText("ملاحظة "+def(id).name, app(id).note||"", "مثلاً: حسابي الثاني فيه صور مهمة", v=>{ app(id).note = v.trim(); }); break; }
     case "add-acc": { const id = el.dataset.app; sheetText("اسم الحساب", "", "مثلاً: حساب الشغل", v=>{ if (v.trim()) app(id).accounts.push({id:uid(), name:v.trim(), on:false}); }); break; }
     case "acc": { const id=el.dataset.app, acc=app(id).accounts.find(a=>a.id===el.dataset.acc); if (acc && acc.id!=="main"){ acc.on=!acc.on; persist(); render(); toast(acc.on?"الحساب شغال، ويبدأ بالأمان":"الحساب موقوف"); } else toast("الحساب الأساسي دايماً شغال"); break; }
-    case "add-task": { const id = el.dataset.app; sheetText("اسم المهمة الجديدة", "", "مثلاً: القصص المميزة", v=>{ if (!v.trim()) return; app(id).custom.push({id:"c"+uid(), name:v.trim(), emo:"⭐", track:"sessions", batch:0, unit:"", steps:[], tip:"", maint:""}); }); break; }
+    case "add-task": { const id = el.dataset.app;
+      openSheet(head("مهمة جديدة", esc(def(id).name)) + '<input id="txt" placeholder="اسمها، مثلاً: القصص المميزة" autocomplete="off">'
+        + '<div class="chips" style="margin-top:.7rem"><button class="chip" id="ntc" data-act="press" aria-pressed="true">فيها حذف بعدد</button></div>'
+        + '<p class="muted" style="margin:.4rem .2rem 0">بعدد: تختارين كم تحذفين كل مرة، ويحسب لك. بدونه: جلسات بس.</p>'
+        + '<button class="btn primary" style="margin-top:.8rem" data-act="new-task-save" data-app="'+id+'">حفظ</button>'); break; }
+    case "press": el.setAttribute("aria-pressed", el.getAttribute("aria-pressed")==="true" ? "false" : "true"); break;
+    case "new-task-save": { const id = el.dataset.app, v = $("#txt").value.trim(); if (!v){ $("#txt").focus(); break; }
+      const counted = $("#ntc").getAttribute("aria-pressed")==="true";
+      app(id).custom.push({id:"c"+uid(), name:v, emo:"⭐", track:counted?"count":"sessions", batch:counted?5:0, unit:counted?"عناصر":"", steps:[], tip:"", maint:""});
+      persist(); closeSheet(); render(); toast("انضافت ✓"); break; }
     case "reopen": { const id=el.dataset.app; st(id,el.dataset.acc,el.dataset.sec).state="todo"; if (app(id).status==="maint") app(id).status = Object.values(S.schedule).includes(id) ? "active" : "queue"; if (app(id).status==="queue" && !S.queue.includes(id)) S.queue.push(id); persist(); render(); break; }
     case "app-count": { const id = el.dataset.app; sheetText(def(id).counterTitle ? def(id).counterTitle+" الحين؟ (تقريباً)" : "كم الرقم جنب «"+def(id).counter+"» الحين؟", "", "مثلاً 300", v=>{ const n = parseInt(String(v).replace(/[^\d]/g,""),10); if (n>=0 && !isNaN(n)){ S.counts = S.counts||{}; (S.counts[id] = S.counts[id]||[]).push({d:todayKey(), n}); } }); break; }
     case "pw-toggle": { const id = el.dataset.app; const s = st(id,"main","security"); s.pw = !s.pw; persist();
@@ -1068,6 +1078,7 @@ document.addEventListener("change", e => {
   }
   const el = e.target.closest("[data-act]"); if (!el) return;
   if (el.dataset.act==="batch" && sheetCtx){ st(sheetCtx.app,"_cfg",sheetCtx.sec.id).batch = Number(el.value); persist(); render(); toast("حجم الدفعة صار "+el.value); }
+  if (el.dataset.act==="custom-track" && sheetCtx){ const t = sheetCtx, c = (app(t.app).custom||[]).find(x=>x.id===t.sec.id); if (c){ c.track = el.value; if (el.value==="count"){ c.batch = c.batch||5; c.unit = c.unit||"عناصر"; } persist(); closeSheet(); render(); toast(el.value==="count" ? "صارت بعدد ✓" : "صارت جلسات ✓"); } }
   if (el.dataset.act==="maint" && sheetCtx){ st(sheetCtx.app,"_cfg",sheetCtx.sec.id).maint = el.value; persist(); toast(MAINT_LABEL[el.value]); }
   if (el.dataset.act==="sched"){
     const d = el.dataset.d, id = el.value, old = S.schedule[d];
