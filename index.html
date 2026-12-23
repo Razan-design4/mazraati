@@ -86,6 +86,8 @@ h2{font-size:.88rem;font-weight:600;color:var(--soft);margin:1.4rem 0 .55rem}
 .bar b{display:block;height:100%;background:var(--leaf);border-radius:4px}
 .ic{display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;overflow:hidden}
 .uic{flex-shrink:0;color:var(--leaf);vertical-align:-3px}
+[data-act="nt-kind"]{border:2px solid var(--line)}
+[data-act="nt-kind"][aria-pressed="true"]{border-color:var(--leaf);background:var(--leaf-soft)}
 .emo{display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;border-radius:11px;background:var(--surface-2)}
 /* header scene */
 .scene{position:relative;border-radius:22px;overflow:hidden;margin-top:.4rem}
@@ -1021,12 +1023,13 @@ document.addEventListener("click", e => {
     case "acc": { const id=el.dataset.app, acc=app(id).accounts.find(a=>a.id===el.dataset.acc); if (acc && acc.id!=="main"){ acc.on=!acc.on; persist(); render(); toast(acc.on?"الحساب شغال، ويبدأ بالأمان":"الحساب موقوف"); } else toast("الحساب الأساسي دايماً شغال"); break; }
     case "add-task": { const id = el.dataset.app;
       openSheet(head("مهمة جديدة", esc(def(id).name)) + '<input id="txt" placeholder="اسمها، مثلاً: القصص المميزة" autocomplete="off">'
-        + '<div class="chips" style="margin-top:.7rem"><button class="chip" id="ntc" data-act="press" aria-pressed="true">فيها حذف بعدد</button></div>'
-        + '<p class="muted" style="margin:.4rem .2rem 0">بعدد: تختارين كم تحذفين كل مرة، ويحسب لك. بدونه: جلسات بس.</p>'
+        + '<div class="row" style="gap:.6rem;margin-top:.8rem">'
+        + '<button class="card" style="flex:1;text-align:center;padding:.8rem" data-act="nt-kind" data-v="count" aria-pressed="true">'+ui("🔢",28)+'<div class="t" style="margin-top:.3rem">بعدد</div><div class="sub">يعد لك كم حذفتي</div></button>'
+        + '<button class="card" style="flex:1;text-align:center;padding:.8rem" data-act="nt-kind" data-v="sessions" aria-pressed="false">'+ui("🔁",28)+'<div class="t" style="margin-top:.3rem">جلسات</div><div class="sub">بدون عدد</div></button></div>'
         + '<button class="btn primary" style="margin-top:.8rem" data-act="new-task-save" data-app="'+id+'">حفظ</button>'); break; }
-    case "press": el.setAttribute("aria-pressed", el.getAttribute("aria-pressed")==="true" ? "false" : "true"); break;
+    case "nt-kind": document.querySelectorAll('[data-act="nt-kind"]').forEach(b=>b.setAttribute("aria-pressed", b===el ? "true" : "false")); break;
     case "new-task-save": { const id = el.dataset.app, v = $("#txt").value.trim(); if (!v){ $("#txt").focus(); break; }
-      const counted = $("#ntc").getAttribute("aria-pressed")==="true";
+      const counted = !!document.querySelector('[data-act="nt-kind"][data-v="count"][aria-pressed="true"]');
       app(id).custom.push({id:"c"+uid(), name:v, emo:"⭐", track:counted?"count":"sessions", batch:counted?5:0, unit:counted?"عناصر":"", steps:[], tip:"", maint:""});
       persist(); closeSheet(); render(); toast("انضافت ✓"); break; }
     case "reopen": { const id=el.dataset.app; st(id,el.dataset.acc,el.dataset.sec).state="todo"; if (app(id).status==="maint") app(id).status = Object.values(S.schedule).includes(id) ? "active" : "queue"; if (app(id).status==="queue" && !S.queue.includes(id)) S.queue.push(id); persist(); render(); break; }
