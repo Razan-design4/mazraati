@@ -69,6 +69,13 @@ h2{font-size:.88rem;font-weight:600;color:var(--soft);margin:1.4rem 0 .55rem}
 .chip{min-height:40px;display:inline-flex;align-items:center;gap:.35rem;padding:0 .9rem;border-radius:999px;background:var(--surface);border:1px solid var(--line);font-size:.9rem;white-space:nowrap}
 .chip[aria-pressed="true"]{background:var(--leaf);color:var(--leaf-ink);border-color:var(--leaf)}
 .chip[aria-pressed="true"] .uic{color:inherit}
+.dcards{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.dcard{display:flex;flex-direction:column;align-items:flex-start;gap:8px;padding:16px;border-radius:16px;background:var(--surface);border:1px solid var(--line);text-align:start;color:inherit;animation:dIn .28s ease both;animation-delay:calc(var(--i)*40ms)}
+button.dcard:active{transform:scale(.97)}
+.dcard b{font-size:1.5rem;font-variant-numeric:tabular-nums;line-height:1}
+.dcard span{font-size:.85rem;color:var(--soft)}
+@keyframes dIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.dcard{animation:none}}
 .nt-l{display:block;font-size:.85rem;font-weight:600;color:var(--soft);margin:16px 4px 8px}
 .nt-kind{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .nt-kind .chip{justify-content:center;min-height:44px}
@@ -773,21 +780,25 @@ function vPhotos(){
   return h;
 }
 
-// everything she has deleted, per app, then per section inside each app
-function deletedSummary(){
+// everything she has deleted: one card per app; tap a card for its sections
+function deletedBy(){
   const by = {};
   S.log.forEach(e => { if (!e.n || e.k!=="clean" || !APPS[e.app]) return; const a = by[e.app] = by[e.app] || {n:0, secs:{}}; a.n += e.n; a.secs[e.sec] = (a.secs[e.sec]||0) + e.n; });
-  const ids = Object.keys(by).sort((x,y)=>by[y].n-by[x].n);
-  const all = ids.reduce((a,id)=>a+by[id].n, 0);
-  let h = '<div class="row between" style="margin-top:24px"><h2 style="margin:0">كم حذفتي من البداية</h2><b style="font-size:1.2rem;font-variant-numeric:tabular-nums">'+all+'</b></div>';
-  if (!ids.length) return h + '<div class="card empty-state" style="margin-top:8px">لما تخلصين مهمة فيها عدد، يطلع لك هنا كم حذفتي من كل تطبيق.</div>';
-  h += '<div class="list" style="margin-top:8px">' + ids.map(id => {
-    const secs = secList(id), rows = Object.entries(by[id].secs).sort((x,y)=>y[1]-x[1]).map(([sid,n]) => {
-      const sec = secs.find(x=>x.id===sid), name = sid==="ai-daily" ? "المحادثات اليومية" : (sec ? sec.name : sid), em = sid==="ai-daily" ? "💬" : (sec ? sec.emo : "⭐");
-      return '<div class="item" style="min-height:44px"><span style="display:flex">'+ui(em,18)+'</span><span class="grow">'+esc(name)+'</span><span style="font-variant-numeric:tabular-nums">'+n+'</span></div>'; }).join("");
-    return '<details><summary class="item" style="cursor:pointer;list-style:none">'+icon(id,34)+'<span class="grow t">'+esc(def(id).name)+'</span><b style="font-variant-numeric:tabular-nums">'+by[id].n+'</b></summary><div style="padding-inline-start:12px">'+rows+'</div></details>';
-  }).join("") + '</div>';
-  return h;
+  return by;
+}
+function deletedSummary(appId){
+  const by = deletedBy();
+  if (appId && by[appId]){
+    const secs = secList(appId);
+    let h = '<div class="row between" style="margin-bottom:12px"><div class="row grow">'+icon(appId,34)+'<div><div class="t">'+esc(def(appId).name)+'</div><div class="sub">'+by[appId].n+' حذفتيها</div></div></div><button class="x" data-act="deleted-all" aria-label="رجوع">›</button></div>';
+    return h + '<div class="dcards">'+Object.entries(by[appId].secs).sort((x,y)=>y[1]-x[1]).map(([sid,n],i) => {
+      const sec = secs.find(x=>x.id===sid), name = sid==="ai-daily" ? "المحادثات" : (sec ? sec.name : sid), em = sid==="ai-daily" ? "💬" : (sec ? sec.emo : "⭐");
+      return '<div class="dcard" style="--i:'+i+'">'+ui(em,22)+'<b>'+n+'</b><span>'+esc(name)+'</span></div>'; }).join("")+'</div>';
+  }
+  const ids = Object.keys(by).sort((x,y)=>by[y].n-by[x].n), all = ids.reduce((a,id)=>a+by[id].n, 0);
+  let h = head("كل اللي حذفتيه", all ? all+" من البداية" : "");
+  if (!ids.length) return h + '<div class="card empty-state">لما تخلصين مهمة فيها عدد، يطلع لك هنا كم حذفتي من كل تطبيق.</div>';
+  return h + '<div class="dcards">'+ids.map((id,i)=>'<button class="dcard" style="--i:'+i+'" data-act="deleted-app" data-app="'+id+'">'+icon(id,32)+'<b>'+by[id].n+'</b><span>'+esc(def(id).name)+'</span></button>').join("")+'</div>';
 }
 function vFarm(){
   const sc = scene({tall:true});
@@ -802,7 +813,8 @@ function vFarm(){
     + '<div class="stat"><b>'+sec.done+' من '+sec.total+'</b><span class="sub">حسابات مؤمّنة</span></div>'
     + '<div class="stat"><b>'+fin+' '+ui("🌾",18)+'</b><span class="sub">محاصيل</span></div></div>';
   if (nextCrop) h += '<div class="note" style="margin-top:.7rem">'+esc(nextCrop)+'</div>';
-  h += deletedSummary();
+  { const all = S.log.reduce((a,e)=>a+(e.k==="clean" && APPS[e.app] ? (e.n||0) : 0), 0);
+    h += '<button class="card item" style="margin-top:12px;width:100%" data-act="deleted-all">'+ui("🗑️",22)+'<span class="grow t">كل اللي حذفتيه</span><b style="font-variant-numeric:tabular-nums">'+all+'</b><span class="muted" aria-hidden="true">‹</span></button>'; }
   h += '<p class="muted" style="margin-top:.8rem">الزرع ما يموت أبداً. لو غبتي، يرجع أخضر أول ما ترجعين.</p>';
   return h;
 }
@@ -1033,6 +1045,8 @@ document.addEventListener("click", e => {
     case "want": sheetWant(); break;
     case "left-set": { const t = sheetCtx; if (!t || !t.sec) break; const cur = leftOf(t.app,t.sec.id);
       closeSheet(); setTimeout(()=>sheetText("كم عندك "+t.sec.name+" الحين؟ (تقريباً)", cur===null?"":String(cur), "مثلاً 400", v=>{ const n = parseInt(String(v).replace(/[^\d]/g,""),10); if (n>=0 && !isNaN(n)) st(t.app,"_cfg",t.sec.id).left = {n, base:deletedIn(t.app,t.sec.id), d:todayKey()}; setTimeout(()=>sheetTask(t), 300); }), 230); break; }
+    case "deleted-all": if (sheetCtx && sheetCtx.deleted){ $(".sheet .in").innerHTML = '<div class="grab" aria-hidden="true"></div>'+deletedSummary(); } else openSheet(deletedSummary(), {deleted:1}); break;
+    case "deleted-app": $(".sheet .in").innerHTML = '<div class="grab" aria-hidden="true"></div>'+deletedSummary(el.dataset.app); break;
     case "want-sec": { const t = {...taskFrom(el), extra:true}; if (!t.sec) break; closeSheet(); setTimeout(()=>sheetTask(t), 230); break; }
     case "want-pick": { const t = pickExtra(el.dataset.v); if (!t){ closeSheet(); toast("ما فيه مهام تنتظر هنا"); break; } closeSheet(); setTimeout(()=>sheetTask(t), 230); break; }
     case "sec-menu": { const t = taskFrom(el); closeSheet(); setTimeout(()=>sheetMenu(t), sheetCtx?230:0); break; }
