@@ -773,6 +773,22 @@ function vPhotos(){
   return h;
 }
 
+// everything she has deleted, per app, then per section inside each app
+function deletedSummary(){
+  const by = {};
+  S.log.forEach(e => { if (!e.n || e.k!=="clean" || !APPS[e.app]) return; const a = by[e.app] = by[e.app] || {n:0, secs:{}}; a.n += e.n; a.secs[e.sec] = (a.secs[e.sec]||0) + e.n; });
+  const ids = Object.keys(by).sort((x,y)=>by[y].n-by[x].n);
+  const all = ids.reduce((a,id)=>a+by[id].n, 0);
+  let h = '<div class="row between" style="margin-top:24px"><h2 style="margin:0">كم حذفتي من البداية</h2><b style="font-size:1.2rem;font-variant-numeric:tabular-nums">'+all+'</b></div>';
+  if (!ids.length) return h + '<div class="card empty-state" style="margin-top:8px">لما تخلصين مهمة فيها عدد، يطلع لك هنا كم حذفتي من كل تطبيق.</div>';
+  h += '<div class="list" style="margin-top:8px">' + ids.map(id => {
+    const secs = secList(id), rows = Object.entries(by[id].secs).sort((x,y)=>y[1]-x[1]).map(([sid,n]) => {
+      const sec = secs.find(x=>x.id===sid), name = sid==="ai-daily" ? "المحادثات اليومية" : (sec ? sec.name : sid), em = sid==="ai-daily" ? "💬" : (sec ? sec.emo : "⭐");
+      return '<div class="item" style="min-height:44px"><span style="display:flex">'+ui(em,18)+'</span><span class="grow">'+esc(name)+'</span><span style="font-variant-numeric:tabular-nums">'+n+'</span></div>'; }).join("");
+    return '<details><summary class="item" style="cursor:pointer;list-style:none">'+icon(id,34)+'<span class="grow t">'+esc(def(id).name)+'</span><b style="font-variant-numeric:tabular-nums">'+by[id].n+'</b></summary><div style="padding-inline-start:12px">'+rows+'</div></details>';
+  }).join("") + '</div>';
+  return h;
+}
 function vFarm(){
   const sc = scene({tall:true});
   const ws = weekStats(), sec = securedCount(), fin = sectionsFinished();
@@ -786,6 +802,7 @@ function vFarm(){
     + '<div class="stat"><b>'+sec.done+' من '+sec.total+'</b><span class="sub">حسابات مؤمّنة</span></div>'
     + '<div class="stat"><b>'+fin+' '+ui("🌾",18)+'</b><span class="sub">محاصيل</span></div></div>';
   if (nextCrop) h += '<div class="note" style="margin-top:.7rem">'+esc(nextCrop)+'</div>';
+  h += deletedSummary();
   h += '<p class="muted" style="margin-top:.8rem">الزرع ما يموت أبداً. لو غبتي، يرجع أخضر أول ما ترجعين.</p>';
   return h;
 }
